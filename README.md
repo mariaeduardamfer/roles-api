@@ -181,53 +181,82 @@ As cinco primeiras são as do escopo (seção 4.2); as demais são adições opc
 
 ## Executando a API
 
-```bash
-nvm use                 # opcional: seleciona o Node 22 do .nvmrc
-npm install
-cp .env.example .env    # se ainda não fez
+Antes de iniciar, certifique-se de que o MongoDB está em execução e que o arquivo `.env` foi configurado conforme a seção [Configuração](#configuração).
 
-npm run dev             # desenvolvimento, com reload automático
+```bash
+nvm use                 # opcional: seleciona o Node 22 definido em .nvmrc
+npm ci                  # instala exatamente as dependências registradas no package-lock.json
+cp .env.example .env    # se ainda não criou o arquivo .env
 ```
 
-Para produção:
+> **Por que `npm ci`?** Esse comando instala as versões registradas no `package-lock.json`, proporcionando instalações consistentes. Também verifica se o lockfile está sincronizado com o `package.json`. Para instalações comuns durante o desenvolvimento, `npm install` também pode ser utilizado.
+
+### Desenvolvimento
+
+```bash
+npm run dev
+```
+
+Inicia o servidor em modo de desenvolvimento, utilizando `tsx watch`, que reinicia a aplicação automaticamente quando os arquivos monitorados são alterados.
+
+### Produção
+
+Para compilar e executar a versão de produção:
 
 ```bash
 npm run build
 npm start
 ```
 
-Quando subir, a API estará em **<http://localhost:3000>** e o Swagger UI em **<http://localhost:3000/docs>**.
+O comando `npm run build` compila o TypeScript e gera os arquivos JavaScript no diretório `dist/`. Em seguida, `npm start` inicia a aplicação compilada.
 
-Verificação rápida:
+Quando a API estiver em execução, estará disponível em:
+
+- **API:** <http://localhost:3000>
+- **Swagger UI:** <http://localhost:3000/docs>
+- **OpenAPI JSON:** <http://localhost:3000/openapi.json>
+
+### Verificação rápida
+
+Para confirmar que a aplicação está respondendo:
 
 ```bash
 curl http://localhost:3000/health
-# {"status":"ok"}
+```
+
+Resposta esperada:
+
+```json
+{
+  "status": "ok"
+}
 ```
 
 ### Dados de demonstração (opcional)
+
+Com a API e o MongoDB disponíveis, execute:
 
 ```bash
 npm run seed
 ```
 
-Cadastra 8 locais reais (coordenadas aproximadas, apenas para demonstração). É **idempotente**: rodar de novo ignora o que já existe, graças à regra de duplicidade (RN-03).
+O comando cadastra 8 locais reais, com coordenadas aproximadas para fins de demonstração. A rotina utiliza as regras de cadastro e de verificação de duplicidade (RN-03). Ao executá-la novamente, locais reconhecidos como duplicados são ignorados.
 
-### Scripts
+### Scripts disponíveis
 
-| Comando                           | O que faz                                |
-| --------------------------------- | ---------------------------------------- |
-| `npm run dev`                     | Servidor com reload (`tsx watch`)        |
-| `npm run build` / `npm start`     | Compila para `dist/` e executa           |
-| `npm run seed`                    | Popula dados de demonstração             |
-| `npm test`                        | Testes automatizados (`node:test`)       |
-| `npm run typecheck`               | `tsc --noEmit`                           |
-| `npm run lint`                    | ESLint                                   |
-| `npm run format` / `format:check` | Prettier (aplica / verifica)             |
-| `npm run check`                   | format:check + lint + typecheck + testes |
-| `npm run openapi:export`          | Regenera `docs/openapi.json`             |
-
----
+| Comando                  | O que faz                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `npm run dev`            | Inicia o servidor em desenvolvimento com recarga automática (`tsx watch`).                                   |
+| `npm run build`          | Compila o projeto TypeScript para o diretório `dist/`.                                                       |
+| `npm start`              | Executa a aplicação compilada para produção.                                                                 |
+| `npm run seed`           | Cadastra os dados de demonstração no MongoDB.                                                                |
+| `npm test`               | Executa os testes automatizados utilizando o `node:test`.                                                    |
+| `npm run typecheck`      | Verifica os tipos TypeScript sem gerar arquivos (`tsc --noEmit`).                                            |
+| `npm run lint`           | Executa a análise estática do código com ESLint.                                                             |
+| `npm run format`         | Formata os arquivos com Prettier.                                                                            |
+| `npm run format:check`   | Verifica a formatação sem modificar os arquivos.                                                             |
+| `npm run check`          | Executa, em sequência, a verificação de formatação, o ESLint, a checagem de tipos e os testes automatizados. |
+| `npm run openapi:export` | Regenera o arquivo `docs/openapi.json` com a especificação OpenAPI.                                          |
 
 ## Executando com Docker (opcional)
 
@@ -500,25 +529,67 @@ Exclusão **física** (_hard delete_), como recomendado. Resposta `204`; depois,
 
 ## Testes e qualidade
 
+O projeto possui testes automatizados para verificar as regras de negócio, os serviços e o comportamento das rotas HTTP.
+
+Para executar somente os testes:
+
 ```bash
-npm test            # testes automatizados
-npm run check       # format:check + lint + typecheck + testes
+npm test
 ```
 
-- **`test/unit`** — regras de domínio (categorias, similaridade, geo, fuso/dia, normalização do clima) e o `PlaceService` completo: RN-01, o cenário Ana/Bruno de duplicidade a 40 m, virada do dia da RN-05 à meia-noite de São Paulo, hard delete, paginação, cache e degradação.
-- **`test/api`** — rotas HTTP via `fastify.inject` (códigos de status, validações, envelope de erro, OpenAPI/Swagger) e o cliente do Open-Meteo com `fetch` simulado (`429`, `5xx`, rede, payload inválido).
-- Os testes **não precisam de MongoDB nem de internet**: usam um repositório em memória que implementa o mesmo contrato `PlaceRepository`.
+Para executar todas as verificações de qualidade:
 
-**Análise estática** (sugerida no escopo, seção 4.1):
+```bash
+npm run check
+```
 
-| Ferramenta                | Uso                                                                                   |
-| ------------------------- | ------------------------------------------------------------------------------------- |
-| ESLint + Prettier         | `npm run lint` · `npm run format:check` · typecheck separado (`npm run typecheck`)    |
-| Semgrep                   | job no workflow [`security.yml`](.github/workflows/security.yml)                      |
-| Gitleaks                  | job no `security.yml` (nenhum segredo no repositório)                                 |
-| `npm audit` / OSV-Scanner | `npm audit` no `security.yml`; localmente: `osv-scanner --lockfile=package-lock.json` |
+O comando `npm run check` reúne as seguintes etapas:
 
----
+1. **Formatação:** verifica se os arquivos seguem o padrão definido pelo Prettier (`format:check`).
+2. **Análise estática:** identifica possíveis problemas de código utilizando ESLint (`lint`).
+3. **Tipagem:** verifica inconsistências de tipos com TypeScript (`typecheck`).
+4. **Testes automatizados:** executa a suíte de testes (`test`).
+
+Para verificar separadamente se o projeto pode ser compilado para produção:
+
+```bash
+npm run build
+```
+
+O processo de compilação utiliza o TypeScript e gera os arquivos de saída em `dist/`.
+
+### Organização dos testes
+
+- **`test/unit`** — testa regras de domínio (categorias, similaridade, geolocalização, fuso horário, normalização do clima) e os casos de uso do `PlaceService`, incluindo cadastro, duplicidade, limite diário de edição, exclusão, paginação e cache.
+- **`test/api`** — testa as rotas HTTP por meio de `fastify.inject`, verificando códigos de status, validações, formato dos erros e documentação OpenAPI/Swagger. Também testa o cliente Open-Meteo com respostas simuladas, incluindo `429`, `5xx`, falhas de rede e payload inválido.
+- **`test/helpers`** — contém implementações auxiliares para os testes, como repositório em memória e dependências simuladas.
+
+Os testes automatizados **não precisam de uma instância do MongoDB nem de acesso à internet**. Eles utilizam um repositório em memória que implementa o mesmo contrato `PlaceRepository`, além de simulações para as dependências externas.
+
+### Resultado da execução
+
+Na validação realizada durante o desenvolvimento, o comando `npm run check` foi concluído sem erros, com:
+
+- Prettier: verificação aprovada;
+- ESLint: nenhuma ocorrência de erro;
+- TypeScript: verificação de tipos aprovada;
+- Testes automatizados: **82 testes aprovados, sem falhas**.
+
+### Análise estática e segurança
+
+Além dos testes automatizados, o projeto utiliza ferramentas de análise estática e verificação de segurança:
+
+| Ferramenta  | Uso                                                                        |
+| ----------- | -------------------------------------------------------------------------- |
+| ESLint      | Identificação de problemas e inconsistências no código.                    |
+| Prettier    | Padronização da formatação dos arquivos.                                   |
+| TypeScript  | Verificação estática de tipos.                                             |
+| Semgrep     | Análise estática de segurança, executada pelo workflow `security.yml`.     |
+| Gitleaks    | Verificação de possíveis segredos versionados no repositório.              |
+| `npm audit` | Verificação de vulnerabilidades conhecidas nas dependências.               |
+| OSV-Scanner | Verificação adicional de vulnerabilidades a partir do `package-lock.json`. |
+
+As verificações automatizadas de segurança estão configuradas no GitHub Actions, por meio do workflow [`security.yml`](.github/workflows/security.yml).
 
 ## Atribuição Open-Meteo
 
@@ -552,4 +623,4 @@ Os dados de previsão do tempo são fornecidos por **[Open-Meteo.com](https://op
 
 ## Autoria
 
-Projeto desenvolvido como entrega do **Desafio Rolês — Fase 1**.
+Projeto desenvolvido por Maria Eduarda Mendonça Fernandes como entrega do **Desafio Rolês — Fase 1**.
